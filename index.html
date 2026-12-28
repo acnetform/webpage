@@ -91,6 +91,15 @@
     .schedule-list { margin: 10px 0 15px 0; padding-left: 20px; }
     .schedule-list li { margin-bottom: 6px; }
 
+    /* 画面内のお知らせ（ブラウザのダイアログが抑止されていても表示される） */
+    #toast {
+      position: fixed; left: 50%; top: 16px; transform: translateX(-50%); z-index: 9000;
+      width: calc(100% - 40px); max-width: 720px; padding: 14px 18px; border-radius: 8px;
+      background: #fef2f2; border: 2px solid #ef4444; color: #991b1b;
+      font-weight: bold; font-size: 14px; white-space: pre-line; cursor: pointer;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.15);
+    }
+
     /* 未入力項目の強調スタイル */
     .is-invalid-error {
       border: 2px solid #ef4444 !important;
@@ -256,22 +265,22 @@
         <div class="form-group"><label for="invoiceAddress">住所 <span style="color:red;">*</span></label><input type="text" id="invoiceAddress" class="req-bank-field" placeholder="例: 東京都江東区〇〇 1-2-3"></div>
         <div class="form-group"><label for="invoiceTel">電話番号 <span style="color:red;">*</span></label><input type="tel" id="invoiceTel" class="req-bank-field" placeholder="例: 03-1234-5678" oninput="convertToHalfWidth(this)"></div>
         <div class="form-group"><label for="invoiceFax">FAX</label><input type="tel" id="invoiceFax" placeholder="例: 03-1234-5679" oninput="convertToHalfWidth(this)"></div>
-        <div class="form-group"><label>請求書送付先メールアドレス <span style="color:red;">*</span></label><input type="email" class="worker-email" required placeholder="例: worker@example.com"></div>
+        <div class="form-group"><label>請求書送付先メールアドレス <span style="color:red;">*</span></label><input type="email" id="invoiceEmail" class="req-bank-field" placeholder="例: worker@example.com"></div>
       </div>
-      
+
 <div class="sub-section-box">
         <div class="sub-section-title">🏦 口座登録情報</div>
         <div class="form-group"><label for="invoiceNumber">インボイス番号</label><input type="text" id="invoiceNumber" placeholder="例: T〇〇〇〇〇"></div>
         <div class="form-group"><label for="bankName">銀行名 <span style="color:red;">*</span></label><input type="text" id="bankName" class="req-bank-field" placeholder="例: 三菱UFJ銀行"></div>
         <div class="form-group"><label for="branchName">支店名 <span style="color:red;">*</span></label><input type="text" id="branchName" class="req-bank-field" placeholder="例: 本店営業部"></div>
   <div class="form-group">
-      <div class="form-group"><label for="invoiceNumber">支店コード</label><input type="text" id="invoiceNumber" placeholder="例: 〇〇〇〇"></div>
+      <div class="form-group"><label for="branchCode">支店コード</label><input type="text" id="branchCode" placeholder="例: 〇〇〇〇"></div>
           <label for="accountType">種別 <span style="color:red;">*</span></label>
           <select id="accountType" class="req-bank-field">
             <option value="">選択してください</option>
             <option value="普通">普通</option>
-            <option value="定期">当座</option>
-            <option value="定期">貯蓄</option>
+            <option value="当座">当座</option>
+            <option value="貯蓄">貯蓄</option>
           </select>
         </div>
         <div class="form-group"><label for="accountNumber">口座番号 <span style="color:red;">*</span></label><input type="text" id="accountNumber" class="req-bank-field" placeholder="例: 1234567" oninput="convertToHalfWidth(this)"></div>
@@ -296,6 +305,7 @@
 </div>
 
 <div id="statusMessage"></div>
+<div id="toast" class="hidden" role="alert" title="クリックで閉じる" onclick="hideMessage()"></div>
 
 <!-- Completion Screen A: 追加・削除・Action修正・報告書発注 -->
 <div id="section-simple-completion" class="hidden">
@@ -497,12 +507,28 @@ function openPdf(fileKey) {
     }
   }
 
+  // 画面内にメッセージを表示する（alert はブラウザ側で抑止されると何も出ないため使わない）
+  function showMessage(text) {
+    const toast = document.getElementById('toast');
+    toast.textContent = text;
+    toast.classList.remove('hidden');
+  }
+
+  function hideMessage() {
+    document.getElementById('toast').classList.add('hidden');
+  }
+
+  // 同姓同名の確認済み内容（同じ内容でもう一度送信されたら送る）
+  let confirmedDuplicateNames = null;
+
   function clearErrors() {
+    hideMessage();
     document.querySelectorAll('.is-invalid-error').forEach(el => el.classList.remove('is-invalid-error'));
   }
 
   function switchType(type) {
     currentType = type;
+    confirmedDuplicateNames = null;
     clearErrors();
     document.getElementById('section-menu').classList.add('hidden');
     document.getElementById('btn-submit').classList.remove('hidden');
@@ -614,7 +640,7 @@ function openPdf(fileKey) {
     const container = document.getElementById('fix-file-list');
     const currentInputs = container.querySelectorAll('.file-input-row');
     if (currentInputs.length >= MAX_FIX_FILES) {
-      alert(`ファイルは最大${MAX_FIX_FILES}個まで添付可能です。`);
+      showMessage(`ファイルは最大${MAX_FIX_FILES}個まで添付可能です。`);
       return;
     }
     const div = document.createElement('div');
@@ -628,7 +654,7 @@ function openPdf(fileKey) {
 
   function addWorkerCard() {
     if (workerCount >= MAX_WORKERS) {
-      alert(`作業員は最大${MAX_WORKERS}名まで追加できます。`);
+      showMessage(`作業員は最大${MAX_WORKERS}名まで追加できます。`);
       return;
     }
     workerCount++;
@@ -695,12 +721,13 @@ function openPdf(fileKey) {
     clearErrors();
 
     if (!currentType) {
-      alert('申請種別を選択してください。');
+      showMessage('申請種別を選択してください。');
       return;
     }
 
     let isValid = true;
     let firstInvalidEl = null;
+    let invalidReason = '';   // 個別の理由があればこちらを表示する
 
     const checkField = (el) => {
       if (!el.checkValidity()) {
@@ -718,7 +745,7 @@ function openPdf(fileKey) {
       const afsQty = document.getElementById('afsReportQty').value;
       if (!acQty && !afsQty) {
         isValid = false;
-        alert('AC報告書またはAFS報告書の少なくともいずれか1つを選択してください。');
+        invalidReason = 'AC報告書またはAFS報告書の少なくともいずれか1つを選択してください。';
       }
     } else {
       if (currentType === '新規') {
@@ -737,7 +764,12 @@ function openPdf(fileKey) {
     // 同一申請内で氏名が重複している場合は確認を求める（コピー＆ペーストミス対策）
     if (isValid && currentType !== 'Action修正' && currentType !== '報告書発注') {
       const names = Array.from(document.querySelectorAll('.worker-name')).map(i => i.value.trim()).filter(Boolean);
-      if (new Set(names).size !== names.length && !confirm('同じ氏名の作業員が複数入力されています。このまま送信しますか？')) return;
+      const namesKey = JSON.stringify(names);
+      if (new Set(names).size !== names.length && confirmedDuplicateNames !== namesKey) {
+        confirmedDuplicateNames = namesKey;
+        showMessage('同じ氏名の作業員が複数入力されています。このまま送信する場合は、もう一度「送信する」を押してください。');
+        return;
+      }
     }
 
     // 添付ファイルはPDFのみ・1ファイル10MBまで（accept属性は「すべてのファイル」に切替えると回避できるため送信前にも確認）
@@ -754,14 +786,14 @@ function openPdf(fileKey) {
           isValid = false;
           input.classList.add('is-invalid-error');
           if (!firstInvalidEl) firstInvalidEl = input;
-          alert(errMsg);
+          invalidReason = errMsg;
           break;
         }
       }
     }
 
     if (!isValid) {
-      alert('未入力または入力内容に不備がある項目があります。赤く表示された項目をご確認ください。');
+      showMessage(invalidReason || '未入力または入力内容に不備がある項目があります。赤く表示された項目をご確認ください。');
       if (firstInvalidEl) {
         firstInvalidEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
         firstInvalidEl.focus();
@@ -817,6 +849,8 @@ function openPdf(fileKey) {
           payload.invoiceNumber = document.getElementById('invoiceNumber').value;
           payload.bankName = document.getElementById('bankName').value;
           payload.branchName = document.getElementById('branchName').value;
+          payload.branchCode = document.getElementById('branchCode').value;
+          payload.invoiceEmail = document.getElementById('invoiceEmail').value;
           payload.accountType = document.getElementById('accountType').value;
           payload.accountHolder = document.getElementById('accountName').value;
           payload.accountNumber = document.getElementById('accountNumber').value;
@@ -871,14 +905,14 @@ function openPdf(fileKey) {
         }
         window.scrollTo({ top: 0, behavior: 'smooth' });
       } else {
-        alert('エラーが発生しました: ' + (result.error || '不明なエラー'));
+        showMessage('エラーが発生しました: ' + (result.error || '不明なエラー'));
         isSubmitting = false;
         submitBtn.disabled = false;
         progressContainer.classList.add('hidden');
       }
 
     } catch (err) {
-      alert('通信エラーが発生しました: ' + err.message);
+      showMessage('通信エラーが発生しました: ' + err.message);
       isSubmitting = false;
       submitBtn.disabled = false;
       progressContainer.classList.add('hidden');
@@ -896,18 +930,19 @@ function openPdf(fileKey) {
     const prefDate3 = document.getElementById('pref_date_3').value;
     const prefTime3 = document.getElementById('pref_time_3').value;
     const notes = document.getElementById('schedule_notes').value;
+    hideMessage();
 
     if (!prefDate1 || !prefTime1 || !prefDate2 || !prefTime2) {
-      alert('第1希望および第2希望の日時を両方入力してください。');
+      showMessage('第1希望および第2希望の日時を両方入力してください。');
       return;
     }
     const todayStr = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Tokyo' }); // YYYY-MM-DD
     if ([prefDate1, prefDate2, prefDate3].some(d => d && d < todayStr)) {
-      alert('希望日には本日以降の日付を入力してください。');
+      showMessage('希望日には本日以降の日付を入力してください。');
       return;
     }
     if (!!prefDate3 !== !!prefTime3) {
-      alert('第3希望は日付と時間帯を両方入力してください。');
+      showMessage('第3希望は日付と時間帯を両方入力してください。');
       return;
     }
 
